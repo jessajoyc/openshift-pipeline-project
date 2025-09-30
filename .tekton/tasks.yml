@@ -1,0 +1,67 @@
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: cleanup-task
+spec:
+  steps:
+    - name: cleanup
+      image: alpine:latest
+      script: |
+        #!/bin/sh
+        echo "Cleaning up workspace..."
+        rm -rf /workspace/*
+        echo "Cleanup completed successfully."
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: nose-test-task
+spec:
+  workspaces:
+    - name: source
+  steps:
+    - name: run-tests
+      image: python:3.9
+      workingDir: $(workspaces.source.path)
+      script: |
+        #!/bin/bash
+        echo "Installing dependencies..."
+        pip install -r requirements.txt
+        echo "Running nose tests..."
+        nosetests
+        echo "Tests completed successfully."
+---
+apiVersion: tekton.dev/v1beta1
+kind: Pipeline
+metadata:
+  name: python-pipeline
+spec:
+  workspaces:
+    - name: shared-workspace
+  tasks:
+    - name: fetch-repository
+      taskRef:
+        name: git-clone
+      workspaces:
+        - name: output
+          workspace: shared-workspace
+      params:
+        - name: url
+          value: https://github.com/yourusername/your-repo.git
+        - name: revision
+          value: main
+    
+    - name: run-tests
+      taskRef:
+        name: nose-test-task
+      runAfter:
+        - fetch-repository
+      workspaces:
+        - name: source
+          workspace: shared-workspace
+    
+    - name: cleanup
+      taskRef:
+        name: cleanup-task
+      runAfter:
+        - run-tests
